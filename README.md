@@ -468,6 +468,51 @@ the window. The sole window of a frame keeps its number, because
 `delete-window` can not remove it. Set `brutal-paper-window-title-close` to
 nil to keep every badge a plain number.
 
+### Tab bar background
+
+```emacs-lisp
+(require 'brutal-paper)
+(setopt brutal-paper-tab-bar-background-style 'retro-japanese-sky)
+(brutal-paper-mode 1)
+```
+
+`brutal-paper-tab-bar-background-style` displays the built-in illustration in
+the free space to the right of the parent tabs. A red sun appears in light
+themes and a warm crescent in dark themes. Set the option to `nil` for a
+plain background, the default.
+`brutal-paper-tab-bar-background` sets the underlying colour.
+
+To use your own SVG across tabs, set the style to its local file name.
+Relative paths are resolved from `user-emacs-directory`.
+
+```emacs-lisp
+(setopt brutal-paper-tab-bar-background-style "assets/tab-bar.svg")
+```
+
+The SVG fills the open row with a centered crop. Global status text draws
+over the artwork without shifting or resizing it. Transparent areas show
+the underlying colour. A missing file leaves the area plain. Run
+`M-x brutal-paper-refresh` after editing the file in place.
+
+Use `M-x brutal-paper-set-tab-bar-background-style` and choose `svg` to select
+a file for the current native tab. The same command can select the built-in
+illustration, turn artwork off, or restore the inherited setting.
+
+```emacs-lisp
+(brutal-paper-set-tab-bar-background-style "assets/work-tab.svg")
+(brutal-paper-set-tab-bar-background-style 'retro-japanese-sky)
+(brutal-paper-set-tab-bar-background-style nil)       ; plain background
+(brutal-paper-set-tab-bar-background-style 'default)  ; inherit again
+(brutal-paper-tab-bar-background-style-for-frame)     ; inspect the current style
+```
+
+A custom tab model can set `:background-style` to a local SVG file name,
+`retro-japanese-sky`, or `nil` on a parent or sub-tab item. The effective value
+comes from the native tab override, the current sub-tab, the current parent
+tab, or the global option, in that order. Call `brutal-paper-refresh` when the
+model changes without a native tab switch. Native tab changes, Customize, and
+`setopt` apply automatically.
+
 ### Advanced tab model: projects and worktrees
 
 A consumer can use the parent row for logical project groups and the optional

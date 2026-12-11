@@ -149,11 +149,23 @@ The function receives the frame being rendered and returns a plist with a
   `:current'   non-nil for the selected item;
   `:select'    a command called when an inactive item is chosen;
   `:status'    optional key from `brutal-paper-tab-statuses';
-  `:help'      optional help text.
+  `:help'      optional help text;
+  `:background-style' a choice from `brutal-paper-tab-bar-background-style'.
 
 The function should be side-effect-free and fast enough for redisplay.
 Call `brutal-paper-refresh' after its data changes.  Nil adapts Emacs's native
 physical tabs and does not display a sub-tab row.")
+
+(brutal-paper--defvisual brutal-paper-tab-bar-background-style nil
+  '(choice (const :tag "Off" nil)
+           (const :tag "Retro Japanese sky" retro-japanese-sky)
+           (file :tag "Local SVG file"))
+  "Default background style for the open parent tab-bar row.
+The built-in sky follows the frame's light or dark appearance.  A string
+specifies a local SVG file, relative to `user-emacs-directory' if needed.
+A tab model can set `:background-style' on the current item.  A native tab
+override made with `brutal-paper-set-tab-bar-background-style' takes
+precedence over both.")
 
 (brutal-paper--defvisual brutal-paper-tab-bar-background nil
   '(choice (const :tag "Follow Paper background" nil)
@@ -556,6 +568,8 @@ enable."
 (defvar brutal-paper--svg-font-metrics-cache (make-hash-table :test #'equal))
 (defvar brutal-paper--tab-model-cache
   (make-hash-table :test #'eq :weakness 'key))
+(defvar brutal-paper--reading-tab-model nil
+  "Non-nil while obtaining the consumer model during redisplay.")
 (defvar brutal-paper--tab-line-image-cache (make-hash-table :test #'equal))
 (defvar brutal-paper--mode-line-image-cache (make-hash-table :test #'equal))
 (defvar brutal-paper--canvas-image-cache
@@ -1526,13 +1540,14 @@ baseline, independently of its particular glyphs."
 (defun brutal-paper--consumer-tab-model (&optional frame)
   "Return the validated consumer model for FRAME, or the native model."
   (let ((frame (or frame (selected-frame))))
-    (if (not (functionp brutal-paper-tab-model-function))
+    (if (or brutal-paper--reading-tab-model
+            (not (functionp brutal-paper-tab-model-function)))
         (brutal-paper--native-tab-model frame)
       (or (gethash frame brutal-paper--tab-model-cache)
-          (let ((model
-                 (condition-case nil
-                     (funcall brutal-paper-tab-model-function frame)
-                   (error nil))))
+          (let* ((brutal-paper--reading-tab-model t)
+                 (model (condition-case nil
+                            (funcall brutal-paper-tab-model-function frame)
+                          (error nil))))
             (if (brutal-paper--valid-tab-model-p model)
                 (puthash frame model brutal-paper--tab-model-cache)
               (brutal-paper--native-tab-model frame)))))))
@@ -1540,6 +1555,99 @@ baseline, independently of its particular glyphs."
 (defun brutal-paper--tab-model-items (kind &optional frame)
   "Return KIND items from FRAME's current tab model."
   (plist-get (brutal-paper--consumer-tab-model frame) kind))
+
+(defun brutal-paper--tab-bar-background-svg-file (style)
+  "Return STYLE as an absolute local SVG file name, or nil."
+  (when (and (stringp style) (string-suffix-p ".svg" style t))
+    (let ((file (expand-file-name style user-emacs-directory)))
+      (unless (file-remote-p file)
+        file))))
+
+(defun brutal-paper-tab-bar-background-style-for-frame (&optional frame)
+  "Return the effective tab-bar background style of the selected tab on FRAME.
+A native tab override wins over the current sub-tab, then the current parent
+tab, then `brutal-paper-tab-bar-background-style'.
+An SVG file is returned as an absolute path.  An explicit nil switches the
+artwork off."
+  (let* ((frame (or frame (selected-frame)))
+         (override (and (frame-live-p frame)
+                        (assq 'brutal-paper-tab-bar-background-style
+                              (cdr (tab-bar--current-tab-find nil frame)))))
+         (model (and (frame-live-p frame) (not override) (not brutal-paper--reading-tab-model)
+                     (functionp brutal-paper-tab-model-function)
+                     (brutal-paper--consumer-tab-model frame)))
+         (item (seq-find (lambda (entry)
+                           (and (plist-get entry :current) (plist-member entry :background-style)))
+                         (append (plist-get model :sub-tabs) (plist-get model :tabs))))
+         (value (cond (override (cdr override))
+                      (item (plist-get item :background-style))
+                      (t brutal-paper-tab-bar-background-style))))
+    (if (eq value 'retro-japanese-sky)
+        value
+      (brutal-paper--tab-bar-background-svg-file value))))
+
+;;;###autoload
+(defun brutal-paper-set-tab-bar-background-style (style &optional frame)
+  "Set the current native tab on FRAME to STYLE.
+Use `retro-japanese-sky', the name of a local SVG file, or nil for off.
+`default' removes the override so the tab follows its model or global setting."
+  (interactive
+   (list (pcase (completing-read "Tab bar background: " '("default" "on" "svg" "off")
+                                 nil t nil nil "default")
+           ("on" 'retro-japanese-sky)
+           ("svg" (read-file-name "SVG file: " user-emacs-directory nil t))
+           ("off" nil)
+           (_ 'default))))
+  (unless (memq style '(nil default retro-japanese-sky))
+    (let ((file (brutal-paper--tab-bar-background-svg-file style)))
+      (unless (and file (file-regular-p file) (file-readable-p file))
+        (user-error "Choose a readable local SVG file: %s" style))
+      (setq style file)))
+  (let* ((frame (or frame (selected-frame)))
+         (tab (tab-bar--current-tab-find (tab-bar-tabs frame) frame)))
+    (if (eq style 'default)
+        (setcdr tab (assq-delete-all 'brutal-paper-tab-bar-background-style (cdr tab)))
+      (setf (alist-get 'brutal-paper-tab-bar-background-style (cdr tab)) style))
+    (when brutal-paper-mode (brutal-paper-apply frame))))
+
+(defconst brutal-paper--retro-sky-palettes
+  '((day :paper "#f7efdf" :navy "#162f4a" :cobalt "#225d97" :forest "#205951"
+         :accent "#db4d33" :snow "#fff3dc")
+    (night :paper "#544537" :navy "#14243d" :cobalt "#3e6792" :forest "#23504e"
+           :accent "#f0d3a0" :snow "#a8bcd1"))
+  "Flat travel-poster colours for the two frame appearances.")
+
+(defun brutal-paper--tab-bar-background-style-color (frame)
+  "Return the built-in sky's paper colour on FRAME when selected."
+  (when (eq (brutal-paper-tab-bar-background-style-for-frame frame)
+            'retro-japanese-sky)
+    (plist-get (alist-get (if (brutal-paper--dark-appearance-p frame) 'night 'day)
+                         brutal-paper--retro-sky-palettes)
+               :paper)))
+
+(defun brutal-paper--paint-retro-sky (svg width height night)
+  "Paint an open WIDTH by HEIGHT travel-poster sky in SVG for NIGHT."
+  (let* ((palette (alist-get (if night 'night 'day) brutal-paper--retro-sky-palettes))
+         (accent (plist-get palette :accent))
+         (radius (min (* height .28) (* width .10)))
+         (x (* width .78))
+         (y (* height .43)))
+    (if night
+        (svg-node svg 'path :class "brutal-paper-retro-moon" :fill accent
+                  :transform (format "translate(%.2f %.2f) scale(%.2f)" x y radius)
+                  :d "M.28 -.96A1 1 0 1 0 .80 .60A.86 .86 0 0 1 .28 -.96Z")
+      (svg-circle svg x y radius :fill accent :class "brutal-paper-retro-sun"))
+    (let ((scenery (svg-node svg 'g
+                             :transform (format "translate(%.2f 0) scale(%.4f %.4f)"
+                                                (* width .24) (/ width 440.0) (/ height 44.0)))))
+      (svg-node scenery 'path :fill (plist-get palette :cobalt)
+                :d "M1 44L52 35L88 28L113 18L134 9L145 9L169 22L197 30L232 38L274 44Z")
+      (svg-node scenery 'path :fill (plist-get palette :snow)
+                :d "M113 18L134 9H145L169 22L152 17L156 22L144 17L141 22L136 17L128 22L131 16Z")
+      (svg-node scenery 'path :fill (plist-get palette :navy)
+                :d "M34 44L87 40L123 32L161 38L191 35L228 39L273 37L306 42L336 40L336 44Z")
+      (svg-node scenery 'path :fill (plist-get palette :forest)
+                :d "M127 44L168 41L202 43L248 39L278 41L306 40L335 43L335 44Z"))))
 
 (defun brutal-paper--tab-bar-background (&optional frame)
   "Return the configured parent tab-bar background on FRAME."
@@ -1552,6 +1660,7 @@ baseline, independently of its particular glyphs."
                          (brutal-paper--tab-model-items :tabs frame)))
             brutal-paper-tab-bar-background)))
     (or (brutal-paper--resolve-color value frame)
+        (brutal-paper--tab-bar-background-style-color frame)
         (brutal-paper--window-background frame))))
 
 (defun brutal-paper--sub-tabs-visible-p (&optional frame)
@@ -2368,8 +2477,9 @@ The current tab is always retained, even when one badge exceeds AVAILABLE."
                   best-balance balance)))
       (seq-subseq entries best-start (1+ best-end)))))
 
-(defun brutal-paper--parent-tab-layout (items &optional frame)
-  "Return visible responsive parent-tab layout entries for ITEMS on FRAME."
+(defun brutal-paper--parent-tab-layout (items &optional frame status-width)
+  "Return visible responsive parent-tab layout entries for ITEMS on FRAME.
+When STATUS-WIDTH is nil, measure the current global status."
   (let* ((frame (or frame (selected-frame)))
          (entries
           (cl-loop for item in items for index from 1
@@ -2379,7 +2489,7 @@ The current tab is always retained, even when one badge exceeds AVAILABLE."
          (leading (brutal-paper--parent-row-leading-width frame))
          (available
           (max 1 (- (frame-inner-width frame) leading
-                    (brutal-paper--tab-bar-global-status-width frame))))
+                    (or status-width (brutal-paper--tab-bar-global-status-width frame)))))
          (visible
           (brutal-paper--visible-parent-tab-entries entries available))
          (minimums (mapcar (lambda (entry) (nth 2 entry)) visible))
@@ -2690,8 +2800,9 @@ Omit the trailing separator when SUPPRESS-DIVIDER is non-nil."
               result))
       (nreverse result))))
 
-(defun brutal-paper--fill-image (width &optional frame)
-  "Return an image WIDTH pixels wide completing the parent row on FRAME."
+(defun brutal-paper--fill-image (width &optional frame artwork-width)
+  "Return an image WIDTH pixels wide completing the parent row on FRAME.
+Right-align the illustration at ARTWORK-WIDTH, which defaults to WIDTH."
   (let* ((frame (or frame (selected-frame)))
          (width (max 1 width))
          (gap (brutal-paper--main-tab-row-gap frame))
@@ -2703,6 +2814,11 @@ Omit the trailing separator when SUPPRESS-DIVIDER is non-nil."
           (min brutal-paper-tab-junction-width
                brutal-paper-tab-row-height))
          (status (brutal-paper--tab-bar-global-status))
+         (style (brutal-paper-tab-bar-background-style-for-frame frame))
+         (night (and (eq style 'retro-japanese-sky)
+                     (brutal-paper--dark-appearance-p frame)))
+         (artwork-width (and style (or artwork-width width)))
+         (draw-artwork (and artwork-width (>= artwork-width 12)))
          (font (and status (brutal-paper--tab-font-spec t frame)))
          (status-foreground
           (and status
@@ -2718,55 +2834,78 @@ Omit the trailing separator when SUPPRESS-DIVIDER is non-nil."
                     width junction-height junction)))))
          (key (list width height background canvas
                     brutal-paper-tab-junction-width
-                    junction status font status-foreground)))
+                    junction status font status-foreground style night artwork-width)))
     (or (gethash key brutal-paper--tab-fill-image-cache)
         (puthash
          key
-         (if status
+         (if (or status style)
              (let ((svg (svg-create width height)))
                (svg-rectangle svg 0 0 width height :fill background)
+               (when draw-artwork
+                 (let ((artwork (svg-node svg 'g
+                                          :transform (format "translate(%d 0)"
+                                                             (- width artwork-width)))))
+                   (if (stringp style)
+                       (condition-case nil
+                           (when (file-regular-p style)
+                             (svg-embed artwork style "image/svg+xml" nil
+                                        :x 0 :y 0 :width artwork-width
+                                        :height brutal-paper-tab-row-height
+                                        :preserveAspectRatio "xMidYMid slice"))
+                         (file-error nil))
+                     (brutal-paper--paint-retro-sky
+                      artwork artwork-width brutal-paper-tab-row-height night))))
                (dolist (rectangle rectangles)
                  (pcase-let ((`(,x ,y ,rectangle-width ,rectangle-height
                                 ,colour)
                               rectangle))
                    (svg-rectangle svg x y rectangle-width rectangle-height
                                   :fill colour)))
-               (svg-text svg status
-                         :x (- width brutal-paper-tab-right-padding)
-                         :y (brutal-paper--tab-content-center-y)
-                         :dominant-baseline "middle"
-                         :font-family
-                         (brutal-paper--svg-font-family
-                          (plist-get font :family))
-                         :font-size brutal-paper-tab-font-size
-                         :font-weight (brutal-paper--svg-font-weight
-                                       (plist-get font :weight))
-                         :font-style (symbol-name (plist-get font :slant))
-                         :text-anchor "end"
-                         :fill status-foreground)
+               (when status
+                 (svg-text svg status
+                           :x (- width brutal-paper-tab-right-padding)
+                           :y (brutal-paper--tab-content-center-y)
+                           :dominant-baseline "middle"
+                           :font-family
+                           (brutal-paper--svg-font-family (plist-get font :family))
+                           :font-size brutal-paper-tab-font-size
+                           :font-weight (brutal-paper--svg-font-weight (plist-get font :weight))
+                           :font-style (symbol-name (plist-get font :slant))
+                           :text-anchor "end"
+                           :stroke (if draw-artwork background "none")
+                           :stroke-width 3
+                           :stroke-linejoin "round"
+                           :paint-order "stroke"
+                           :fill status-foreground))
                (svg-image svg :ascent 'center))
            (brutal-paper--canvas-image
             (list 'parent-row-fill frame) width height background rectangles
             :ascent 'center))
          brutal-paper--tab-fill-image-cache))))
 
+(defun brutal-paper--parent-row-fill-width (items frame status-width)
+  "Return the pixels after ITEMS on FRAME with STATUS-WIDTH reserved."
+  (- (frame-inner-width frame)
+     (brutal-paper--parent-row-leading-width frame)
+     (cl-loop for entry in (brutal-paper--parent-tab-layout items frame status-width)
+              sum (plist-get entry :width))))
+
 (defun brutal-paper--tab-bar-format-fill ()
   "Return the static Canvas fill after the final workspace tab."
   (let* ((frame (selected-frame))
          (items (brutal-paper--tab-model-items :tabs frame))
-         (layout (brutal-paper--parent-tab-layout items frame))
-         (used (+ (brutal-paper--parent-row-leading-width frame)
-                  (apply #'+ 0
-                         (mapcar (lambda (entry)
-                                   (plist-get entry :width))
-                                 layout))))
-         (remaining (- (frame-inner-width frame) used)))
+         (status-width (brutal-paper--tab-bar-global-status-width frame))
+         (remaining (brutal-paper--parent-row-fill-width items frame status-width)))
     (when (> remaining 0)
-      `((brutal-paper-fill menu-item
-         ,(brutal-paper--static-tab-cell
-           (brutal-paper--fill-image remaining frame)
-           (brutal-paper--tab-cell-identity 'parent-fill))
-         ignore)))))
+      (let ((artwork-width
+             (when (and (> status-width 0)
+                        (brutal-paper-tab-bar-background-style-for-frame frame))
+               (brutal-paper--parent-row-fill-width items frame 0))))
+        `((brutal-paper-fill menu-item
+           ,(brutal-paper--static-tab-cell
+             (brutal-paper--fill-image remaining frame artwork-width)
+             (brutal-paper--tab-cell-identity 'parent-fill))
+           ignore))))))
 
 (defun brutal-paper--window-order (&optional window)
   "Return WINDOW's one-based order and total as a cons cell."
