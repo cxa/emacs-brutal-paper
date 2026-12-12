@@ -26,13 +26,12 @@ Enabling `brutal-paper-mode` signals a user error outside a graphical frame.
 Guard the call with `display-graphic-p` in configuration shared with terminal
 or batch Emacs.
 
-## Optional macOS frame chrome
+### Optional rounded, title-bar-free frames
 
-On macOS, [Emacs Plus](https://github.com/d12frosted/homebrew-emacs-plus) is
-recommended if you want the rounded, button-free frame shown in the
-screenshots. It is not required: Brutal Paper works with other supported
-graphical Emacs builds, but native window buttons and corner geometry depend
-on the distribution and platform port.
+Set `brutal-paper-undecorated-round-if-supported` to `t` to request rounded
+corners and a hidden title bar for new top-level macOS frames. The default is
+`nil`. Brutal Paper checks whether the running build exposes
+`undecorated-round` and applies the setting when creating a frame.
 
 ## Installation
 
@@ -235,10 +234,9 @@ curved tab artwork, and the logo remain SVG. Line-format options are installed
 in live buffers automatically.
 After changing several options with `setq`, call `brutal-paper-apply` once.
 Options that control native modes (`brutal-paper-enable-tab-bar`,
-`brutal-paper-enable-tab-line`, `brutal-paper-hide-tool-bar`,
-`brutal-paper-hide-scroll-bars`, and `brutal-paper-rounded-frame-chrome`) are
-read when the mode is enabled; disable the mode before changing them, then
-enable it again.
+`brutal-paper-enable-tab-line`, `brutal-paper-hide-tool-bar`, and
+`brutal-paper-hide-scroll-bars`) are read when the mode is enabled. Disable
+the mode before changing them, then enable it again.
 
 `brutal-paper-mode-line-format` is the complete buffer-local
 `mode-line-format` installed while the structural layer is active. It accepts

@@ -324,8 +324,16 @@ native modes present at enable time and allows later changes."
   :type 'boolean
   :group 'brutal-paper)
 
-(defcustom brutal-paper-rounded-frame-chrome t
-  "Whether Emacs Plus frames should use rounded native chrome."
+(define-obsolete-variable-alias 'brutal-paper-rounded-frame-chrome
+  'brutal-paper-undecorated-round-if-supported "2026-12-12")
+(define-obsolete-variable-alias 'brutal-paper-emacs-plus-undecorated-round
+  'brutal-paper-undecorated-round-if-supported "2026-12-12")
+
+(defcustom brutal-paper-undecorated-round-if-supported nil
+  "Whether to request rounded, title-bar-free frames when supported.
+Applies to new top-level macOS frames while Brutal Paper is enabled, on
+builds that expose the `undecorated-round' frame parameter.  Existing
+frames and explicitly supplied frame parameters take precedence."
   :type 'boolean
   :group 'brutal-paper)
 
@@ -4809,6 +4817,26 @@ FRINGE-WIDTH is either one symmetric pixel width or a left/right cons."
   brutal-paper--saved-window-edges)
   (clrhash brutal-paper--saved-window-edges))
 
+(defun brutal-paper--undecorated-round-frame-args (args)
+  "Request rounded, undecorated chrome in supported native frame ARGS."
+  (let ((parameters (car args)))
+    (if (and brutal-paper-undecorated-round-if-supported
+             (eq window-system 'ns)
+             (not (alist-get 'parent-frame parameters))
+             (not (alist-get 'tooltip parameters))
+             (not (eq (alist-get 'minibuffer parameters) 'only))
+             (not (alist-get 'undecorated parameters))
+             (not (assq 'undecorated-round parameters))
+             ;; The patch adds this entry to every NS frame, even when nil.
+             (seq-some (lambda (frame)
+                         (and (eq (framep frame) 'ns)
+                              (assq 'undecorated-round (frame-parameters frame))))
+                       (frame-list)))
+        ;; Set it at construction.  Toggling it on a live frame rebuilds the
+        ;; native window and can crash during Desktop restoration.
+        (list (cons '(undecorated-round . t) parameters))
+      args)))
+
 (defun brutal-paper--save-frame-chrome (frame)
   "Save every FRAME parameter mutated by Brutal Paper once."
   (unless (gethash frame brutal-paper--saved-frame-chrome)
@@ -4816,8 +4844,7 @@ FRINGE-WIDTH is either one symmetric pixel width or a left/right cons."
      frame
      (mapcar (lambda (parameter)
                (cons parameter (frame-parameter frame parameter)))
-             '(undecorated undecorated-round menu-bar-lines
-               tab-bar-lines tab-bar-lines-keep-state
+             '(tab-bar-lines tab-bar-lines-keep-state
                internal-border-width left-fringe right-fringe
                right-divider-width bottom-divider-width border-color))
      brutal-paper--saved-frame-chrome)))
@@ -4880,12 +4907,6 @@ FRINGE-WIDTH is either one symmetric pixel width or a left/right cons."
               (when (window-live-p window)
                 (brutal-paper--save-window-edges window)))
             (brutal-paper--save-frame-chrome frame)
-            (when brutal-paper-rounded-frame-chrome
-              (dolist (entry '((undecorated . nil)
-                               (undecorated-round . t)
-                               (menu-bar-lines . 0)))
-                (unless (equal (frame-parameter frame (car entry)) (cdr entry))
-                  (set-frame-parameter frame (car entry) (cdr entry)))))
             (dolist (entry
                      `((internal-border-width . 0)
                        (left-fringe . ,fringe)
@@ -5322,7 +5343,8 @@ its newly realized value as the underlay restored by a later mode disable."
     (if enable
         (apply #'add-hook spec)
       (remove-hook (car spec) (cadr spec))))
-  (dolist (spec '((scroll-bar-mode brutal-paper--force-scroll-bar-mode-off)
+  (dolist (spec '((frame-creation-function brutal-paper--undecorated-round-frame-args)
+                  (scroll-bar-mode brutal-paper--force-scroll-bar-mode-off)
                   (set-scroll-bar-mode
                    brutal-paper--force-scroll-bar-setting-off)
                   (horizontal-scroll-bar-mode

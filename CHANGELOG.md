@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Rename `brutal-paper-rounded-frame-chrome` to
+  `brutal-paper-undecorated-round-if-supported` and keep the old name as an
+  obsolete alias. The option defaults to off, checks build support, and
+  applies the style at frame creation to avoid crashes during Desktop restore.
 - Take the space of a full tab row from the widest tabs first. A short tab such
   as `main` keeps its full name and no longer shows only an ellipsis.
 - Cut a long sub-tab description with an ellipsis to fill the free space of its

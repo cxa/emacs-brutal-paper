@@ -1282,10 +1282,47 @@
       (brutal-paper-mode -1)
       (set-face-attribute 'tab-bar nil :background original-background))))
 
+(ert-deftest brutal-paper-obsolete-frame-style-options-use-the-new-option ()
+  (let ((brutal-paper-undecorated-round-if-supported nil))
+    (dolist (obsolete '(brutal-paper-rounded-frame-chrome
+                        brutal-paper-emacs-plus-undecorated-round))
+      (should (eq (indirect-variable obsolete)
+                  'brutal-paper-undecorated-round-if-supported))
+      (should (eq (car (get obsolete 'byte-obsolete-variable))
+                  'brutal-paper-undecorated-round-if-supported))
+      (set obsolete t)
+      (should brutal-paper-undecorated-round-if-supported)
+      (setq brutal-paper-undecorated-round-if-supported nil)
+      (should-not (symbol-value obsolete)))))
+
+(ert-deftest brutal-paper-undecorated-round-needs-native-support ()
+  (let ((brutal-paper-undecorated-round-if-supported t)
+        (window-system 'ns)
+        (native-parameters '((undecorated-round . nil))))
+    (cl-letf (((symbol-function 'frame-list) (lambda () '(native-frame)))
+              ((symbol-function 'framep) (lambda (_) 'ns))
+              ((symbol-function 'frame-parameters)
+               (lambda (_) native-parameters)))
+      (should
+       (equal (brutal-paper--undecorated-round-frame-args '(((name . "New"))))
+              '(((undecorated-round . t) (name . "New")))))
+      (dolist (parameters '(((parent-frame . parent))
+                            ((tooltip . t))
+                            ((minibuffer . only))
+                            ((undecorated . t))
+                            ((undecorated-round . nil))))
+        (let ((args (list parameters)))
+          (should (eq (brutal-paper--undecorated-round-frame-args args) args))))
+      (let ((window-system 'x))
+        (should (equal (brutal-paper--undecorated-round-frame-args '(nil)) '(nil))))
+      (let ((brutal-paper-undecorated-round-if-supported nil))
+        (should (equal (brutal-paper--undecorated-round-frame-args '(nil)) '(nil))))
+      (setq native-parameters '((undecorated . nil)))
+      (should (equal (brutal-paper--undecorated-round-frame-args '(nil)) '(nil))))))
+
 (ert-deftest brutal-paper-frame-internal-border-is-zero-and-saved ()
   "Hide the internal border while retaining its pre-mode width."
-  (let ((brutal-paper-rounded-frame-chrome nil)
-        (brutal-paper--applying nil)
+  (let ((brutal-paper--applying nil)
         (brutal-paper--saved-frame-chrome (make-hash-table :test #'eq))
         parameters)
     (cl-letf (((symbol-function 'brutal-paper--top-level-frame-p)
@@ -1311,11 +1348,12 @@
                #'ignore))
       (brutal-paper--apply-frame 'frame))
     (should (equal (alist-get 'internal-border-width parameters) 0))
-    (should
-     (equal
-      (alist-get 'internal-border-width
-                 (gethash 'frame brutal-paper--saved-frame-chrome))
-      6))))
+    (let ((saved (gethash 'frame brutal-paper--saved-frame-chrome)))
+      (should (equal (alist-get 'internal-border-width saved) 6))
+      ;; Mode activation and deactivation must leave native decorations alone.
+      (dolist (parameter '(undecorated undecorated-round menu-bar-lines))
+        (should-not (assq parameter parameters))
+        (should-not (assq parameter saved))))))
 
 (ert-deftest brutal-paper-tab-bar-background-follows-paper-or-current-tab ()
   "Resolve a fixed background or call its function with the current tab."
