@@ -1,11 +1,17 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.3] - 2026-12-13
 
 - Rename `brutal-paper-rounded-frame-chrome` to
   `brutal-paper-undecorated-round-if-supported` and keep the old name as an
   obsolete alias. The option defaults to off, checks build support, and
   applies the style at frame creation to avoid crashes during Desktop restore.
+- Add configurable tab bar backgrounds via
+  `brutal-paper-tab-bar-background-style`, `brutal-paper-tab-bar-background`,
+  `brutal-paper-set-tab-bar-background-style`,
+  `brutal-paper-tab-bar-background-style-for-frame`, the built-in
+  `retro-japanese-sky` illustration, local SVG files, and per-tab
+  `:background-style` entries in custom tab models.
 - Take the space of a full tab row from the widest tabs first. A short tab such
   as `main` keeps its full name and no longer shows only an ellipsis.
 - Cut a long sub-tab description with an ellipsis to fill the free space of its
@@ -21,6 +27,11 @@
 - Close a window from its title: the order badge shows a cross while the mouse
   points at it, and a click deletes the window. Set
   `brutal-paper-window-title-close` to nil to turn this off.
+- Add `brutal-paper-style-minibuffer` to restyle an open native minibuffer
+  after returning a prompt from another window or child frame.
+- Align native `header-line-format` rows with the paper margins while keeping
+  clickable properties and avoiding right-edge bleed, and preserve the real
+  cursor across native minibuffer footer installation and reload.
 - Leave a frame alone when focus only moves to one of its child frames, such as
   a popup input, and back: the refresh redrew the whole frame and flashed it.
 - Add `brutal-paper-window-style`, a public plist of a window's paper, Canvas,
@@ -44,6 +55,17 @@
   window number that stays visible during numbered window selection.
 - Add `brutal-paper-window-number-string`, a window's number badge alone, for a
   buffer-local `brutal-paper-tab-line-format` of its own.
+- Add `brutal-paper-current-sub-tab-font` and
+  `brutal-paper-inactive-sub-tab-font` to give sub-tabs a separate font source.
+- Add `brutal-paper-show-window-title-metadata` to hide all right-side window
+  title metadata per buffer.
+- Render `global-mode-string` status at the right edge of the parent tab row.
+- Repaint frame margins and dividers when a tab's resolved Canvas colour
+  changes.
+- Map Emacs font weights (such as `semi-bold`) to numeric CSS values in SVG
+  rendering, center SVG tab and window titles on their ink boxes, preserve
+  custom tab title casing, and skip deferred echo-area styling during active
+  `isearch`.
 
 ## [0.1.2] - 2026-08-27
 

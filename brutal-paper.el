@@ -2,7 +2,7 @@
 
 ;; Author: CHEN Xian-an <xianan.chen@gmail.com>
 ;; Maintainer: CHEN Xian-an <xianan.chen@gmail.com>
-;; Version: 0.1.2
+;; Version: 0.1.3
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;; Package-Requires: ((emacs "31.1"))
 ;; Keywords: faces, convenience
@@ -325,9 +325,9 @@ native modes present at enable time and allows later changes."
   :group 'brutal-paper)
 
 (define-obsolete-variable-alias 'brutal-paper-rounded-frame-chrome
-  'brutal-paper-undecorated-round-if-supported "2026-12-12")
+  'brutal-paper-undecorated-round-if-supported "0.1.3")
 (define-obsolete-variable-alias 'brutal-paper-emacs-plus-undecorated-round
-  'brutal-paper-undecorated-round-if-supported "2026-12-12")
+  'brutal-paper-undecorated-round-if-supported "0.1.3")
 
 (defcustom brutal-paper-undecorated-round-if-supported nil
   "Whether to request rounded, title-bar-free frames when supported.
